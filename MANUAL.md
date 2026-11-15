@@ -1,7 +1,7 @@
 > [!WARNING]
 > This project is fully vibecoded, probably inefficient, but it does what I wanted lol
 
-# TaskList Stats v2.3.1
+# TaskList Stats v2.3.2
 
 **TaskList Stats** is a separate statistics app with Task Flow for the self-hosted **TaskList** database.
 
@@ -241,7 +241,7 @@ The dark theme keeps the Windows 95 raised/recessed look instead of replacing it
 
 There is intentionally no automatic **System** theme; theme selection is strictly Light or Dark.
 
-**View > Use Retro Font** switches the whole app, including the login page and chart labels, to W95FA, an open-source recreation of the Windows 95 MS Sans Serif font bundled in `wwwroot/fonts`, so the interface looks the same on Windows, Linux, macOS, Android, and iOS without installing fonts. It is off by default and saved per browser, separately for each app.
+**View > Use Retro Font** switches the whole app, including the login page and chart labels, to Good Old DOS, an open-source DOS-style bitmap font bundled in `wwwroot/fonts`, so the interface looks the same on Windows, Linux, macOS, Android, and iOS without installing fonts. It is off by default and saved per browser, separately for each app.
 
 ## TaskList database access
 
@@ -553,7 +553,13 @@ GitHub Actions (`.github/workflows/tests.yml`) builds Stats and runs the server 
 
 ## Release notes
 
-Current release: **v2.3.1**.
+Current release: **v2.3.2**.
+
+### v2.3.2
+
+- **View > Use Retro Font** now uses Good Old DOS by Vasily Draigo (SIL Open Font License) instead of W95FA, in all four apps. Its letters are as tall as Tahoma's, so the app no longer looks smaller with it on.
+- Menus are as wide as their longest item, so View no longer cuts off long tab names like Activity Sessions with the retro font.
+- **Use Retro Font** shows its check box in the View menu, like the File menu's on/off options.
 
 ### v2.3.1
 

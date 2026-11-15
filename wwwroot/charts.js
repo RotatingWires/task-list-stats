@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 
-/** The page font (Tahoma, or W95FA with View → Use Retro Font) for text drawn on charts. */
+/** The page font (Tahoma, or Good Old DOS with View → Use Retro Font) for text drawn on charts. */
 const chartFont = () => getComputedStyle(document.documentElement).getPropertyValue('--ui-font').trim() || 'Tahoma, Arial, sans-serif';
 
 const numberFmt = new Intl.NumberFormat();

@@ -108,6 +108,8 @@ button { cursor: pointer; }
   top: calc(100% + 1px);
   left: 0;
   min-width: 165px;
+  width: max-content;
+  max-width: calc(100vw - 20px);
   padding: 2px;
   color: var(--ink);
   background: var(--face);
@@ -143,7 +145,8 @@ button { cursor: pointer; }
   background: currentColor;
   display: block;
 }
-#fileMenu button[role="menuitemcheckbox"] .menu-check::before {
+#fileMenu button[role="menuitemcheckbox"] .menu-check::before,
+#viewMenu button[role="menuitemcheckbox"] .menu-check::before {
   content: "";
   width: 12px;
   height: 12px;
@@ -155,7 +158,8 @@ button { cursor: pointer; }
   font-weight: 700;
   line-height: 1;
 }
-#fileMenu button[role="menuitemcheckbox"][aria-checked="true"] .menu-check::before {
+#fileMenu button[role="menuitemcheckbox"][aria-checked="true"] .menu-check::before,
+#viewMenu button[role="menuitemcheckbox"][aria-checked="true"] .menu-check::before {
   content: "✓";
 }
 .filter-dropdown button[aria-checked="true"] .menu-check::before {
