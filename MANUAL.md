@@ -457,7 +457,7 @@ The default base URL is `http://127.0.0.1:8712`. Request and response bodies are
 | GET | `/api/snapshot` | Authenticated; no body. | Current lists/items and database metadata, described below. Reads TaskList through a read-only SQLite connection. |
 | GET | `/api/events` | Authenticated; optional `afterId` and `cursor` query parameters. | `{resetRequired, lastEventId, cursor, events}`; full or incremental history, described below. Reads through a read-only SQLite connection. |
 
-Setup and login share a limit of 5 attempts per observed source IP per minute; excess attempts return 429. Protected endpoints return 401 without a valid Stats cookie. Missing/unreadable TaskList databases return 503 problem details for snapshot/history requests. Validation and malformed JSON/query values can return 400. Authentication errors may have no JSON body; errors returned with `error` use that field, while database problems use `title` and `detail`.
+Setup and login share a limit of 5 attempts per observed source IP per minute; excess attempts return 429. Protected endpoints return 401 without a valid Stats cookie. Missing/unreadable TaskList databases return 503 for snapshot/history requests. Validation and malformed JSON/query values can return 400. Authentication errors may have no JSON body; other errors, including the 503 database errors, return `{error}`. An unknown `/api/` path returns 404 with `{"error": "Not found"}`.
 
 ### Snapshot fields
 
@@ -467,6 +467,7 @@ Setup and login share a limit of 5 attempts per observed source IP per minute; e
 - `deletedLists`: `{id, name}` from TaskList's deleted-list name ledger; an empty array when that table is unavailable in an older database.
 - `items`: flat `{universalId, listId, displayId, parentDisplayId, title, description, status, createdAt, updatedAt, completedAt, cancelledAt, reopenedAt}` rows. `parentDisplayId` is null for roots; optional timestamps can be null. Status is `Open`, `Done`, or `Cancelled`. No server-side list/date/status filters are applied.
 - `eventLogAvailable`: whether `task_events` exists. `events` is always empty in this endpoint; history is loaded separately.
+- `taskListUrl`: the `TaskListStats:TaskListUrl` setting used for task links, or an empty string when it is not set.
 
 ### Incremental event history
 
@@ -478,9 +479,230 @@ For a positive `afterId`, the server checks the supplied cursor against that exa
 
 With TaskList v1.6.9 or newer, the opaque cursor also includes the server-owned history revision, which changes on ZIP restore even if the final event is identical. Older TaskList schemas use the event anchor alone. Snapshot/history reads each use one deferred read transaction so concurrent changes cannot mix lists, tasks, revision state, and event rows from different database states. Concurrent snapshot refreshes coalesce, and late history responses cannot modify a replacement snapshot.
 
+### Examples
+
+These use `curl` against the default address, with a cookie jar file that holds the Stats sign-in cookie between commands. Set these once in the shell:
+
+```bash
+STATS=http://127.0.0.1:8712
+JAR=stats.cookies
+```
+
+Responses below are real ones from a test server reading a small TaskList database, pretty-printed, with the HTTP status first where it is not 200. Times, IDs and cursors will differ on your server.
+
+Check whether Stats has a password yet:
+
+```bash
+curl -s $STATS/api/auth/status
+```
+
+```json
+{
+  "version": "2.3.2",
+  "configured": false,
+  "authenticated": false
+}
+```
+
+Create the Stats password with the setup token printed in this server's console. `-c` saves the cookie:
+
+```bash
+curl -s -c $JAR -X POST $STATS/api/auth/setup \
+  -H 'Content-Type: application/json' \
+  -d '{"setupToken":"3ED7-AC88-C8EF-A76D","password":"correct horse battery","confirmPassword":"correct horse battery"}'
+```
+
+```json
+{
+  "authenticated": true
+}
+```
+
+Sign in later:
+
+```bash
+curl -s -c $JAR -X POST $STATS/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"password":"correct horse battery"}'
+```
+
+```json
+{
+  "authenticated": true
+}
+```
+
+Logging in before setup returns:
+
+```
+409 Conflict
+
+{
+  "error": "No password has been configured yet."
+}
+```
+
+Sign out (returns `204 No Content`). After that, `/api/snapshot` and `/api/events` return `401 Unauthorized` with an empty body:
+
+```bash
+curl -s -b $JAR -c $JAR -X POST $STATS/api/auth/logout
+```
+
+Get the snapshot (two of the five items shown):
+
+```bash
+curl -s -b $JAR $STATS/api/snapshot
+```
+
+```json
+{
+  "version": "2.3.2",
+  "generatedAtUtc": "2026-12-05T01:20:17.4088880+00:00",
+  "databaseLastWriteUtc": "2026-12-05T01:18:03.3652000Z",
+  "highestUniversalId": 9,
+  "lists": [
+    {
+      "id": 1,
+      "name": "Tasks",
+      "createdAt": "2026-12-05T01:16:03.4771034+00:00"
+    },
+    {
+      "id": 2,
+      "name": "Groceries",
+      "createdAt": "2026-12-05T01:16:40.5503590+00:00"
+    }
+  ],
+  "deletedLists": [
+    {
+      "id": 3,
+      "name": "Old ideas"
+    }
+  ],
+  "items": [
+    {
+      "universalId": 3,
+      "listId": 1,
+      "displayId": "1",
+      "parentDisplayId": null,
+      "title": "Pick three dinners",
+      "description": "",
+      "status": "Open",
+      "createdAt": "2026-12-05T01:16:40.6103363+00:00",
+      "updatedAt": null,
+      "completedAt": null,
+      "cancelledAt": null,
+      "reopenedAt": null
+    },
+    {
+      "universalId": 4,
+      "listId": 1,
+      "displayId": "1.1",
+      "parentDisplayId": "1",
+      "title": "Check the freezer",
+      "description": "",
+      "status": "Open",
+      "createdAt": "2026-12-05T01:16:40.6224567+00:00",
+      "updatedAt": null,
+      "completedAt": null,
+      "cancelledAt": null,
+      "reopenedAt": null
+    }
+  ],
+  "eventLogAvailable": true,
+  "events": [],
+  "taskListUrl": ""
+}
+```
+
+When Stats cannot find TaskList's database, both data endpoints return `503 Service Unavailable` with an `error` naming the path it tried, such as `{"error": "TaskList Stats could not find TaskList's tasklist.db. Set TaskListStats:DatabasePath in appsettings.json or the TASKLIST_DB_PATH environment variable. Resolved path: ..."}`.
+
+Get the whole event history (two of the eleven events shown). Keep `lastEventId` and `cursor` for the next request:
+
+```bash
+curl -s -b $JAR $STATS/api/events
+```
+
+```json
+{
+  "resetRequired": false,
+  "lastEventId": 17,
+  "cursor": "B28A1C256971A78CCB556AAEE8E55E3F6EA55AB92C22E92D23152C761747623A",
+  "events": [
+    {
+      "id": 1,
+      "universalId": 1,
+      "eventType": "Created",
+      "eventAt": "2026-12-05T01:16:40.5851426+00:00",
+      "fromStatus": null,
+      "toStatus": "Open",
+      "listId": 2,
+      "displayId": "1",
+      "parentDisplayId": null,
+      "title": "Buy milk",
+      "source": "live"
+    },
+    {
+      "id": 5,
+      "universalId": 1,
+      "eventType": "Completed",
+      "eventAt": "2026-12-05T01:16:40.6361863+00:00",
+      "fromStatus": "Open",
+      "toStatus": "Done",
+      "listId": 2,
+      "displayId": "1",
+      "parentDisplayId": null,
+      "title": "Buy milk",
+      "source": "live"
+    }
+  ]
+}
+```
+
+Ask only for events newer than that. After one task was added in TaskList:
+
+```bash
+curl -s -b $JAR "$STATS/api/events?afterId=17&cursor=B28A1C256971A78CCB556AAEE8E55E3F6EA55AB92C22E92D23152C761747623A"
+```
+
+```json
+{
+  "resetRequired": false,
+  "lastEventId": 23,
+  "cursor": "CB725BA1D8F7B82C295948BCCCB7D3FCCA36D2F5B3D422CD9A7DA14776FF4F4D",
+  "events": [
+    {
+      "id": 23,
+      "universalId": 10,
+      "eventType": "Created",
+      "eventAt": "2026-12-05T01:20:46.5271609+00:00",
+      "fromStatus": null,
+      "toStatus": "Open",
+      "listId": 1,
+      "displayId": "5",
+      "parentDisplayId": null,
+      "title": "Water the plants",
+      "source": "live"
+    }
+  ]
+}
+```
+
+With nothing new, `events` is `[]` and `lastEventId`/`cursor` stay the same. With a cursor that no longer matches (for example `cursor=wrong`, or after a TaskList restore), the reply starts with `"resetRequired": true` and contains the full history again; replace the saved history rather than adding to it.
+
 ### Browser routes and API scope
 
 `/` and `/index.html` require sign-in; `/login.html` handles login/setup. Static frontend/PWA assets are served separately. Other authenticated non-file GET paths fall back to the application HTML, so an unknown GET path should not be treated as a JSON endpoint.
+
+Without the cookie, the app redirects to the login page (`-I` shows only the headers):
+
+```bash
+curl -sI $STATS/
+```
+
+```
+HTTP/1.1 302 Found
+Location: /login.html
+```
 
 All analytics, list filtering, Task Flow, activity sessions, milestones, and the JSON snapshot download are computed/assembled in the browser from these read-only APIs. Stats has no task-writing, list-writing, milestone-consume, or ZIP-restore endpoint.
 
